@@ -34,11 +34,11 @@ export default function App() {
         <Route path="register" element={<RegisterPage />} />
         <Route path="inspector" element={<ServiceInspectorPage />} />
 
-        {/* customers */}
+        {/* customers only */}
         <Route
           path="checkout"
           element={
-            <ProtectedRoute roles={['CUSTOMER', 'ADMIN']}>
+            <ProtectedRoute roles={['CUSTOMER']}>
               <CheckoutPage />
             </ProtectedRoute>
           }
@@ -46,7 +46,7 @@ export default function App() {
         <Route
           path="orders"
           element={
-            <ProtectedRoute roles={['CUSTOMER', 'ADMIN']}>
+            <ProtectedRoute roles={['CUSTOMER']}>
               <MyOrdersPage />
             </ProtectedRoute>
           }

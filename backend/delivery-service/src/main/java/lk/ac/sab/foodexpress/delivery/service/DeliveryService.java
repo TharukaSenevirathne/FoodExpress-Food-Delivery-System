@@ -133,6 +133,49 @@ public class DeliveryService {
     }
 
     /**
+     * Allows a restaurant owner or administrator to assign (or reassign) a delivery
+     * job to a specific rider before it is picked up.
+     */
+    @Transactional
+    public DeliveryResponse assign(Long id, Long riderId, CallerContext caller) {
+        caller.requireRole(UserRole.ADMIN, UserRole.RESTAURANT_OWNER);
+        Delivery delivery = require(id);
+
+        if (delivery.getStatus() != DeliveryStatus.PENDING_ASSIGNMENT
+                && delivery.getStatus() != DeliveryStatus.ASSIGNED) {
+            throw new BusinessRuleException("Delivery " + delivery.getOrderReference()
+                    + " is already " + delivery.getStatus() + " and can no longer be assigned");
+        }
+
+        if (riderId.equals(delivery.getRiderId())) {
+            return DeliveryResponse.from(delivery);
+        }
+
+        RiderDirectoryClient.RiderSummary rider = riderDirectoryClient.findRider(riderId)
+                .orElseThrow(() -> new BusinessRuleException("Could not find rider #" + riderId + " in user-service"));
+
+        if (!"RIDER".equalsIgnoreCase(rider.role())) {
+            throw new BusinessRuleException(rider.fullName() + " is not a delivery rider account");
+        }
+        if (!rider.active()) {
+            throw new BusinessRuleException("Rider " + rider.fullName() + " is currently inactive");
+        }
+
+        long activeJobs = deliveries.countByRiderIdAndStatusIn(riderId, ACTIVE_FOR_RIDER);
+        if (activeJobs >= maxActiveJobsPerRider) {
+            throw new BusinessRuleException(rider.fullName() + " already has " + activeJobs
+                    + " active deliveries, which is the maximum of " + maxActiveJobsPerRider);
+        }
+
+        delivery.assignTo(rider.id(), rider.fullName());
+        deliveries.save(delivery);
+        log.info("Staff {} assigned delivery {} for order {} to rider {}",
+                caller.email(), id, delivery.getOrderReference(), rider.fullName());
+
+        return DeliveryResponse.from(delivery);
+    }
+
+    /**
      * Moves a delivery along and pushes the matching order status to order-service.
      * This is the outbound inter-service call of this service.
      */
@@ -186,6 +229,14 @@ public class DeliveryService {
                         "No delivery found for order " + orderReference));
         requireVisibleTo(delivery, caller);
         return DeliveryResponse.from(delivery);
+    }
+
+    @Transactional(readOnly = true)
+    public List<DeliveryResponse> forRestaurant(Long restaurantId, CallerContext caller) {
+        caller.requireRole(UserRole.RESTAURANT_OWNER, UserRole.ADMIN);
+        return deliveries.findByRestaurantIdOrderByIdDesc(restaurantId).stream()
+                .map(DeliveryResponse::from)
+                .toList();
     }
 
     @Transactional(readOnly = true)

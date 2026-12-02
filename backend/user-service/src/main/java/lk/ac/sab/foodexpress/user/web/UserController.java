@@ -36,6 +36,11 @@ public class UserController {
 
     @GetMapping
     public List<UserResponse> list(@RequestParam(required = false) UserRole role, CallerContext caller) {
+        if (role == UserRole.RIDER) {
+            caller.requireRole(UserRole.ADMIN, UserRole.RESTAURANT_OWNER);
+            List<UserResponse> riders = userService.findAll(UserRole.RIDER);
+            return caller.isAdmin() ? riders : riders.stream().filter(UserResponse::active).toList();
+        }
         caller.requireRole(UserRole.ADMIN);
         return userService.findAll(role);
     }
@@ -89,6 +94,7 @@ public class UserController {
                 "fullName", user.fullName(),
                 "email", user.email(),
                 "phone", user.phone() == null ? "" : user.phone(),
-                "role", user.role().name());
+                "role", user.role().name(),
+                "active", user.active());
     }
 }

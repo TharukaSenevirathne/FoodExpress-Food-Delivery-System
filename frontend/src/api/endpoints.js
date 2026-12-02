@@ -121,6 +121,12 @@ export const deliveries = {
   /** POST /api/deliveries/{id}/accept */
   accept: (id) => api.post(`/api/deliveries/${id}/accept`),
 
+  /** POST /api/deliveries/{id}/assign - admin or restaurant owner assigns a rider */
+  assign: (id, riderId) => api.post(`/api/deliveries/${id}/assign`, { riderId }),
+
+  /** GET /api/deliveries/restaurant/{restaurantId} - restaurant owner or admin */
+  forRestaurant: (restaurantId) => api.get(`/api/deliveries/restaurant/${restaurantId}`),
+
   /** PATCH /api/deliveries/{id}/status */
   changeStatus: (id, status, reason) =>
     api.patch(`/api/deliveries/${id}/status`, { status, reason }),

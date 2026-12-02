@@ -45,7 +45,7 @@ public class RestaurantDataSeeder implements CommandLineRunner {
     private Restaurant spiceHut() {
         Restaurant r = new Restaurant(4L, "Spice Hut",
                 "Home-style Sri Lankan rice and curry, kottu and short eats, cooked to order.",
-                "Sri Lankan", "88 Main Street", "Ratnapura", "0452234567", null);
+                "Sri Lankan", "88 Main Street", "Ratnapura", "0452234567", "/images/restaurants/spice-hut.jpg");
         r.setDeliveryFee(new BigDecimal("150.00"));
         r.setMinOrderAmount(new BigDecimal("500.00"));
         r.setPreparationMinutes(25);
@@ -68,7 +68,7 @@ public class RestaurantDataSeeder implements CommandLineRunner {
     private Restaurant colomboGrill() {
         Restaurant r = new Restaurant(5L, "Colombo Grill",
                 "Charcoal grilled meats, ribs and salads served hot from the pit.",
-                "BBQ and Grill", "12 Marine Drive", "Colombo", "0112567890", null);
+                "BBQ and Grill", "12 Marine Drive", "Colombo", "0112567890", "/images/restaurants/colombo-grill.jpg");
         r.setDeliveryFee(new BigDecimal("250.00"));
         r.setMinOrderAmount(new BigDecimal("1000.00"));
         r.setPreparationMinutes(35);
@@ -91,7 +91,7 @@ public class RestaurantDataSeeder implements CommandLineRunner {
     private Restaurant oceanBasket() {
         Restaurant r = new Restaurant(6L, "Ocean Basket",
                 "Fresh catch of the day from the Negombo lagoon, grilled or curried.",
-                "Seafood", "5 Beach Road", "Negombo", "0312278901", null);
+                "Seafood", "5 Beach Road", "Negombo", "0312278901", "/images/restaurants/ocean-basket.svg");
         r.setDeliveryFee(new BigDecimal("200.00"));
         r.setMinOrderAmount(new BigDecimal("1500.00"));
         r.setPreparationMinutes(30);

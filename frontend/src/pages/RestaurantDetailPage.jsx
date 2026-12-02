@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { restaurants as restaurantsApi, reviews as reviewsApi } from '../api/endpoints.js'
 import { useAsync } from '../hooks/useAsync.js'
 import { useCart } from '../context/CartContext.jsx'
+import { useAuth } from '../context/AuthContext.jsx'
 import {
   ErrorBox,
   Spinner,
@@ -17,12 +18,15 @@ import {
 /** One restaurant: its menu, its reviews, and the basket builder. */
 export default function RestaurantDetailPage() {
   const { id } = useParams()
-  const { addItem, cart, itemCount } = useCart()
+  const { addItem, groups, itemCount, canUseCart } = useCart()
+  const { user } = useAuth()
   const [flash, setFlash] = useState(null)
 
   const { data: restaurant, error, loading } = useAsync(() => restaurantsApi.byId(id), [id])
   const { data: menu, loading: menuLoading } = useAsync(() => restaurantsApi.menu(id), [id])
   const { data: ratings } = useAsync(() => reviewsApi.forRestaurant(id), [id])
+
+  const currentRestaurantGroup = groups.find((g) => g.restaurant.id === Number(id))
 
   const grouped = useMemo(() => {
     const byCategory = new Map()
@@ -38,12 +42,8 @@ export default function RestaurantDetailPage() {
   if (!restaurant) return null
 
   const add = (item) => {
-    const switched = addItem(restaurant, item, 1)
-    setFlash(
-      switched
-        ? `Started a new basket for ${restaurant.name}. The previous basket was for a different restaurant.`
-        : `Added ${item.name} to your basket.`,
-    )
+    addItem(restaurant, item, 1)
+    setFlash(`Added ${item.name} to your basket.`)
   }
 
   return (
@@ -54,7 +54,7 @@ export default function RestaurantDetailPage() {
 
       <div className="card" style={{ marginBottom: 18 }}>
         <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start', flexWrap: 'wrap' }}>
-          <FoodThumb name={restaurant.name} size="md" />
+          <FoodThumb name={restaurant.name} imageUrl={restaurant.imageUrl} size="md" />
           <div style={{ flex: 1, minWidth: 220 }}>
             <h1 style={{ marginBottom: 4 }}>
               {restaurant.name}{' '}
@@ -84,7 +84,16 @@ export default function RestaurantDetailPage() {
         </div>
       </div>
 
-      {flash ? <Notice tone="success">{flash}</Notice> : null}
+      {flash ? (
+        <Notice tone="success">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            <span>{flash}</span>
+            <Link to="/cart" className="btn btn-primary btn-sm">
+              Go to basket &amp; checkout
+            </Link>
+          </div>
+        </Notice>
+      ) : null}
 
       {!restaurant.open ? (
         <Notice tone="warning">
@@ -121,13 +130,13 @@ export default function RestaurantDetailPage() {
 
                   <div className="menu-item-side">
                     <Money value={item.price} />
-                    {item.available ? (
+                    {!item.available ? (
+                      <span className="badge badge-neutral">Sold out</span>
+                    ) : canUseCart ? (
                       <button type="button" className="btn btn-secondary btn-sm" onClick={() => add(item)}>
                         Add
                       </button>
-                    ) : (
-                      <span className="badge badge-neutral">Sold out</span>
-                    )}
+                    ) : null}
                   </div>
                 </div>
               ))}
@@ -138,17 +147,32 @@ export default function RestaurantDetailPage() {
         <aside>
           <div className="card">
             <h3>Your basket</h3>
-            {itemCount === 0 ? (
-              <p className="muted" style={{ fontSize: '0.88rem' }}>
-                Nothing added yet.
+            {!canUseCart ? (
+              <p className="muted" style={{ fontSize: '0.88rem', marginBottom: 0 }}>
+                Signed in as <strong>{user?.role?.replaceAll('_', ' ').toLowerCase()}</strong>. Only
+                customer accounts can add items and check out.
+              </p>
+            ) : itemCount === 0 ? (
+              <p className="muted" style={{ fontSize: '0.88rem', marginBottom: 0 }}>
+                Nothing added yet. Click <strong>Add</strong> on any dish, then open your basket to
+                place the order.
               </p>
             ) : (
               <>
-                <p className="muted" style={{ fontSize: '0.88rem' }}>
-                  {itemCount} item{itemCount === 1 ? '' : 's'} from {cart.restaurant?.name}
-                </p>
+                {currentRestaurantGroup ? (
+                  <p className="muted" style={{ fontSize: '0.88rem' }}>
+                    {currentRestaurantGroup.itemCount} item
+                    {currentRestaurantGroup.itemCount === 1 ? '' : 's'} from {restaurant.name}
+                    {groups.length > 1 ? ` (${itemCount} total across ${groups.length} restaurants)` : ''}
+                  </p>
+                ) : (
+                  <p className="muted" style={{ fontSize: '0.88rem' }}>
+                    {itemCount} item{itemCount === 1 ? '' : 's'} in basket from{' '}
+                    {groups.map((g) => g.restaurant.name).join(', ')}.
+                  </p>
+                )}
                 <Link to="/cart" className="btn btn-primary btn-block">
-                  Review basket
+                  Review basket &amp; checkout
                 </Link>
               </>
             )}

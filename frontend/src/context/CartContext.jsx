@@ -1,105 +1,212 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { useAuth } from './AuthContext.jsx'
 
 const CartContext = createContext(null)
-const STORAGE_KEY = 'foodexpress.cart'
+const LEGACY_STORAGE_KEY = 'foodexpress.cart'
+const EMPTY_STORE = { groups: [] }
 
-function readStoredCart() {
+function storageKeyFor(user) {
+  if (!user) return 'foodexpress.cart.guest'
+  if (user.role !== 'CUSTOMER') return null
+  return `foodexpress.cart.user.${user.id}`
+}
+
+function normalizeStore(parsed) {
+  if (!parsed || typeof parsed !== 'object') return EMPTY_STORE
+  if (Array.isArray(parsed.groups)) {
+    const groups = parsed.groups.filter(
+      (g) => g && g.restaurant && Array.isArray(g.lines) && g.lines.length > 0,
+    )
+    return { groups }
+  }
+  // Migrate single-restaurant format `{ restaurant, lines }` if present.
+  if (parsed.restaurant && Array.isArray(parsed.lines) && parsed.lines.length > 0) {
+    return { groups: [{ restaurant: parsed.restaurant, lines: parsed.lines }] }
+  }
+  return EMPTY_STORE
+}
+
+function readStoredCart(key) {
+  if (!key) return EMPTY_STORE
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    return raw ? JSON.parse(raw) : null
+    const raw = localStorage.getItem(key)
+    return raw ? normalizeStore(JSON.parse(raw)) : EMPTY_STORE
   } catch {
-    return null
+    return EMPTY_STORE
   }
 }
 
 /**
- * The basket, kept in the browser until checkout.
+ * The basket, kept in the browser per user until checkout.
  *
- * Prices are held here only to render the running total. They are never sent to the
- * server: POST /api/orders carries menu item ids and quantities, and order-service
- * asks restaurant-service for the real prices. If someone edited localStorage, the
- * order would still be priced correctly.
- *
- * One basket holds dishes from one restaurant, because an order belongs to a single
- * kitchen. Adding a dish from another restaurant asks to start a new basket.
+ * - Scoped by user id (`foodexpress.cart.user.<id>`) so different accounts never
+ *   see each other's baskets.
+ * - Groups items by restaurant so adding dishes from a second restaurant never
+ *   erases dishes you already added from the first one.
+ * - Non-customer roles (owners, riders, admins) cannot hold a basket or check out.
  */
 export function CartProvider({ children }) {
-  const [cart, setCart] = useState(() => readStoredCart() ?? { restaurant: null, lines: [] })
+  const { user, loading } = useAuth()
+  const storageKey = loading ? null : storageKeyFor(user)
+  const canUseCart = !user || user.role === 'CUSTOMER'
+
+  const [store, setStore] = useState(() => EMPTY_STORE)
 
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(cart))
+      localStorage.removeItem(LEGACY_STORAGE_KEY)
+    } catch {
+      /* ignore */
+    }
+  }, [])
+
+  useEffect(() => {
+    if (loading) return
+    setStore(readStoredCart(storageKey))
+  }, [loading, storageKey])
+
+  useEffect(() => {
+    if (loading || !storageKey) return
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(store))
     } catch {
       /* storage unavailable: the basket just will not survive a reload */
     }
-  }, [cart])
+  }, [store, loading, storageKey])
 
-  const clear = useCallback(() => setCart({ restaurant: null, lines: [] }), [])
+  const clear = useCallback(() => setStore(EMPTY_STORE), [])
 
-  const addItem = useCallback((restaurant, item, quantity = 1) => {
-    let switched = false
-
-    setCart((current) => {
-      const differentRestaurant = current.restaurant && current.restaurant.id !== restaurant.id
-      const base = differentRestaurant ? [] : current.lines
-      switched = Boolean(differentRestaurant)
-
-      const existing = base.find((line) => line.menuItemId === item.id)
-      const lines = existing
-        ? base.map((line) =>
-            line.menuItemId === item.id
-              ? { ...line, quantity: line.quantity + quantity }
-              : line,
-          )
-        : [
-            ...base,
-            {
-              menuItemId: item.id,
-              name: item.name,
-              unitPrice: Number(item.price),
-              quantity,
-            },
-          ]
-
-      return {
-        restaurant: { id: restaurant.id, name: restaurant.name, deliveryFee: Number(restaurant.deliveryFee) },
-        lines,
-      }
-    })
-
-    return switched
+  const clearRestaurant = useCallback((restaurantId) => {
+    setStore((current) => ({
+      groups: current.groups.filter((g) => g.restaurant.id !== restaurantId),
+    }))
   }, [])
 
-  const setQuantity = useCallback((menuItemId, quantity) => {
-    setCart((current) => {
-      const lines =
-        quantity <= 0
-          ? current.lines.filter((line) => line.menuItemId !== menuItemId)
-          : current.lines.map((line) =>
-              line.menuItemId === menuItemId ? { ...line, quantity } : line,
-            )
+  const addItem = useCallback(
+    (restaurant, item, quantity = 1) => {
+      if (!canUseCart) return false
 
-      return lines.length === 0 ? { restaurant: null, lines: [] } : { ...current, lines }
-    })
-  }, [])
+      setStore((current) => {
+        const restaurantSummary = {
+          id: restaurant.id,
+          name: restaurant.name,
+          deliveryFee: Number(restaurant.deliveryFee),
+        }
 
-  const removeItem = useCallback((menuItemId) => setQuantity(menuItemId, 0), [setQuantity])
+        const existingGroupIndex = current.groups.findIndex(
+          (g) => g.restaurant.id === restaurant.id,
+        )
+
+        if (existingGroupIndex === -1) {
+          return {
+            groups: [
+              ...current.groups,
+              {
+                restaurant: restaurantSummary,
+                lines: [
+                  {
+                    menuItemId: item.id,
+                    name: item.name,
+                    unitPrice: Number(item.price),
+                    quantity,
+                  },
+                ],
+              },
+            ],
+          }
+        }
+
+        const groups = current.groups.map((group, index) => {
+          if (index !== existingGroupIndex) return group
+          const existingLine = group.lines.find((line) => line.menuItemId === item.id)
+          const lines = existingLine
+            ? group.lines.map((line) =>
+                line.menuItemId === item.id
+                  ? { ...line, quantity: line.quantity + quantity }
+                  : line,
+              )
+            : [
+                ...group.lines,
+                {
+                  menuItemId: item.id,
+                  name: item.name,
+                  unitPrice: Number(item.price),
+                  quantity,
+                },
+              ]
+          return { restaurant: restaurantSummary, lines }
+        })
+
+        return { groups }
+      })
+
+      return false
+    },
+    [canUseCart],
+  )
+
+  const setQuantity = useCallback(
+    (menuItemId, quantity, restaurantId) => {
+      if (!canUseCart) return
+      setStore((current) => {
+        const groups = current.groups
+          .map((group) => {
+            if (restaurantId !== undefined && group.restaurant.id !== restaurantId) {
+              return group
+            }
+            const containsItem = group.lines.some((line) => line.menuItemId === menuItemId)
+            if (!containsItem) return group
+
+            const lines =
+              quantity <= 0
+                ? group.lines.filter((line) => line.menuItemId !== menuItemId)
+                : group.lines.map((line) =>
+                    line.menuItemId === menuItemId ? { ...line, quantity } : line,
+                  )
+            return { ...group, lines }
+          })
+          .filter((group) => group.lines.length > 0)
+
+        return { groups }
+      })
+    },
+    [canUseCart],
+  )
+
+  const removeItem = useCallback(
+    (menuItemId, restaurantId) => setQuantity(menuItemId, 0, restaurantId),
+    [setQuantity],
+  )
 
   const value = useMemo(() => {
-    const itemCount = cart.lines.reduce((sum, line) => sum + line.quantity, 0)
-    const itemsTotal = cart.lines.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0)
+    const rawGroups = canUseCart ? store.groups : []
+    const groups = rawGroups.map((group) => {
+      const itemCount = group.lines.reduce((sum, line) => sum + line.quantity, 0)
+      const itemsTotal = group.lines.reduce(
+        (sum, line) => sum + line.unitPrice * line.quantity,
+        0,
+      )
+      return { ...group, itemCount, itemsTotal }
+    })
+
+    const itemCount = groups.reduce((sum, g) => sum + g.itemCount, 0)
+    const itemsTotal = groups.reduce((sum, g) => sum + g.itemsTotal, 0)
+    const primary = groups[0] ?? { restaurant: null, lines: [] }
 
     return {
-      cart,
+      groups,
+      cart: { restaurant: primary.restaurant, lines: primary.lines },
       itemCount,
       itemsTotal,
-      isEmpty: cart.lines.length === 0,
+      isEmpty: groups.length === 0,
+      canUseCart,
       addItem,
       setQuantity,
       removeItem,
+      clearRestaurant,
       clear,
     }
-  }, [cart, addItem, setQuantity, removeItem, clear])
+  }, [store, canUseCart, addItem, setQuantity, removeItem, clearRestaurant, clear])
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>
 }

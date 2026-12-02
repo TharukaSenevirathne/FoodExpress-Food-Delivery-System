@@ -1,5 +1,10 @@
 import { useEffect, useState } from 'react'
-import { restaurants as restaurantsApi, orders as ordersApi } from '../api/endpoints.js'
+import {
+  restaurants as restaurantsApi,
+  orders as ordersApi,
+  deliveries as deliveriesApi,
+  users as usersApi,
+} from '../api/endpoints.js'
 import { useAsync } from '../hooks/useAsync.js'
 import {
   ErrorBox,
@@ -127,15 +132,40 @@ function OrderQueue({ restaurantId }) {
     () => ordersApi.forRestaurant(restaurantId),
     [restaurantId],
   )
+  const { data: deliveryList, reload: reloadDeliveries } = useAsync(
+    () => deliveriesApi.forRestaurant(restaurantId),
+    [restaurantId],
+  )
+  const { data: riders } = useAsync(() => usersApi.list('RIDER'), [])
+  const [selectedRiders, setSelectedRiders] = useState({})
   const [actionError, setActionError] = useState(null)
   const [busyId, setBusyId] = useState(null)
+
+  const deliveriesByOrderRef = new Map(
+    (deliveryList ?? []).map((d) => [d.orderReference, d]),
+  )
 
   const move = async (order, status) => {
     setBusyId(order.id)
     setActionError(null)
     try {
       await ordersApi.changeStatus(order.id, status)
-      await reload()
+      await Promise.all([reload(), reloadDeliveries()])
+    } catch (caught) {
+      setActionError(caught)
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const assignRider = async (delivery) => {
+    const riderId = Number(selectedRiders[delivery.id] ?? delivery.riderId ?? riders?.[0]?.id)
+    if (!riderId) return
+    setBusyId(`assign-${delivery.id}`)
+    setActionError(null)
+    try {
+      await deliveriesApi.assign(delivery.id, riderId)
+      await reloadDeliveries()
     } catch (caught) {
       setActionError(caught)
     } finally {
@@ -145,7 +175,13 @@ function OrderQueue({ restaurantId }) {
 
   if (loading) return <Spinner label="Loading the queue" />
   if (error) return <ErrorBox error={error} />
-  if (!data || data.length === 0) return <EmptyState title="No orders yet" />
+  if (!data || data.length === 0) {
+    return (
+      <EmptyState title="No orders yet">
+        Orders appear here as soon as a customer completes checkout (Place order) for your menu.
+      </EmptyState>
+    )
+  }
 
   // The kitchen cares about live orders; finished ones go underneath.
   const live = data.filter((order) => !['DELIVERED', 'CANCELLED', 'PAYMENT_FAILED'].includes(order.status))
@@ -175,44 +211,99 @@ function OrderQueue({ restaurantId }) {
                   <th>Items</th>
                   <th>Placed</th>
                   <th>Status</th>
+                  <th>Delivery / Rider</th>
                   <th style={{ textAlign: 'right' }}>Total</th>
                   <th>Move to</th>
                 </tr>
               </thead>
               <tbody>
-                {live.map((order) => (
-                  <tr key={order.id}>
-                    <td className="mono">{order.orderReference}</td>
-                    <td>{order.customerName}</td>
-                    <td className="faint">
-                      {order.items.map((item) => `${item.quantity}x ${item.name}`).join(', ')}
-                    </td>
-                    <td className="faint">{formatDateTime(order.placedAt)}</td>
-                    <td>
-                      <StatusBadge status={order.status} />
-                    </td>
-                    <td style={{ textAlign: 'right' }}>
-                      <Money value={order.totalAmount} />
-                    </td>
-                    <td>
-                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                        {(order.allowedNextStatuses ?? [])
-                          .filter((status) => status !== 'OUT_FOR_DELIVERY' && status !== 'DELIVERED')
-                          .map((status) => (
-                            <button
-                              key={status}
-                              type="button"
-                              className={status === 'CANCELLED' ? 'btn btn-ghost btn-sm' : 'btn btn-secondary btn-sm'}
-                              disabled={busyId === order.id}
-                              onClick={() => move(order, status)}
-                            >
-                              {humanise(status)}
-                            </button>
-                          ))}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                {live.map((order) => {
+                  const delivery = deliveriesByOrderRef.get(order.orderReference)
+                  const canAssign =
+                    delivery &&
+                    ['PENDING_ASSIGNMENT', 'ASSIGNED'].includes(delivery.status) &&
+                    (riders?.length ?? 0) > 0
+                  const chosenRiderId =
+                    selectedRiders[delivery?.id] ?? delivery?.riderId ?? riders?.[0]?.id ?? ''
+
+                  return (
+                    <tr key={order.id}>
+                      <td className="mono">{order.orderReference}</td>
+                      <td>{order.customerName}</td>
+                      <td className="faint">
+                        {order.items.map((item) => `${item.quantity}x ${item.name}`).join(', ')}
+                      </td>
+                      <td className="faint">{formatDateTime(order.placedAt)}</td>
+                      <td>
+                        <StatusBadge status={order.status} />
+                      </td>
+                      <td>
+                        {!delivery ? (
+                          <span className="faint">No job</span>
+                        ) : (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                              <StatusBadge status={delivery.status} />
+                              {delivery.riderName ? (
+                                <span className="faint">{delivery.riderName}</span>
+                              ) : (
+                                <span className="faint">unassigned</span>
+                              )}
+                            </div>
+                            {canAssign ? (
+                              <div className="assign-inline">
+                                <select
+                                  aria-label={`Select rider for ${order.orderReference}`}
+                                  value={chosenRiderId}
+                                  onChange={(e) =>
+                                    setSelectedRiders((prev) => ({
+                                      ...prev,
+                                      [delivery.id]: Number(e.target.value),
+                                    }))
+                                  }
+                                >
+                                  {riders.map((rider) => (
+                                    <option key={rider.id} value={rider.id}>
+                                      {rider.fullName}
+                                    </option>
+                                  ))}
+                                </select>
+                                <button
+                                  type="button"
+                                  className="btn btn-secondary btn-sm"
+                                  disabled={busyId === `assign-${delivery.id}`}
+                                  onClick={() => assignRider(delivery)}
+                                >
+                                  {delivery.riderId ? 'Reassign' : 'Assign'}
+                                </button>
+                              </div>
+                            ) : null}
+                          </div>
+                        )}
+                      </td>
+                      <td style={{ textAlign: 'right' }}>
+                        <Money value={order.totalAmount} />
+                      </td>
+                      <td>
+                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                          {(order.allowedNextStatuses ?? [])
+                            .filter((status) => status !== 'OUT_FOR_DELIVERY' && status !== 'DELIVERED')
+                            .map((status) => (
+                              <button
+                                key={status}
+                                type="button"
+                                className={status === 'CANCELLED' ? 'btn btn-ghost btn-sm' : 'btn btn-secondary btn-sm'}
+                                disabled={busyId === order.id}
+                                onClick={() => move(order, status)}
+                              >
+                                {humanise(status)}
+                              </button>
+                            ))}
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
           </div>

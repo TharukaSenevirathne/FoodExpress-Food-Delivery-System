@@ -115,7 +115,7 @@ export default function RestaurantListPage() {
 function RestaurantCard({ restaurant }) {
   return (
     <article className="restaurant-card">
-      <FoodThumb name={restaurant.name} size="lg" />
+      <FoodThumb name={restaurant.name} imageUrl={restaurant.imageUrl} size="lg" />
 
       <div className="restaurant-card-body">
         <h3>
