@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>lk.ac.sab.foodexpress</groupId>
+    <artifactId>foodexpress-backend</artifactId>
+    <version>1.0.0</version>
+  </parent>
+  <artifactId>payment-contract</artifactId>
+  <name>payment-contract</name>
+  <description>
+    The SOAP contract of the payment web service: the XSD schema plus the JAXB
+    classes that mirror it. payment-service implements this contract and
+    order-service consumes it, so both ends are bound to exactly one definition.
+  </description>
+  <dependencies>
+    <dependency>
+      <groupId>jakarta.xml.bind</groupId>
+      <artifactId>jakarta.xml.bind-api</artifactId>
+    </dependency>
+  </dependencies>
+</project>

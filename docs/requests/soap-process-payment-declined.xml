@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  ProcessPayment - a valid card number that the simulated bank refuses.
+
+  The number passes the Luhn checksum, so it is not rejected as malformed; it ends
+  in 0000, which is the reserved test range for "insufficient funds".
+
+  Expect a NORMAL response with <status>DECLINED</status> - not a SOAP Fault.
+-->
+<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"
+                  xmlns:pay="http://foodexpress.sab.ac.lk/payments">
+    <soapenv:Header/>
+    <soapenv:Body>
+        <pay:ProcessPaymentRequest>
+            <pay:orderReference>FX-DEMO-0002</pay:orderReference>
+            <pay:customerId>2</pay:customerId>
+            <pay:amount>1500.00</pay:amount>
+            <pay:currency>LKR</pay:currency>
+            <pay:method>CARD</pay:method>
+            <pay:cardHolderName>Kasun Perera</pay:cardHolderName>
+            <pay:cardNumber>4539000000020000</pay:cardNumber>
+            <pay:expiryMonth>8</pay:expiryMonth>
+            <pay:expiryYear>2029</pay:expiryYear>
+            <pay:cvv>123</pay:cvv>
+        </pay:ProcessPaymentRequest>
+    </soapenv:Body>
+</soapenv:Envelope>

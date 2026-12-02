@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  ProcessPayment - a card that is authorised.
+
+  Send it with the curl command shown in docs/requests/README.md
+  (an XML comment cannot contain a double hyphen, so the flags are not repeated here).
+
+  Endpoint: http://localhost:8084/ws
+  The same envelope also works through the gateway: http://localhost:8080/ws
+-->
+<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"
+                  xmlns:pay="http://foodexpress.sab.ac.lk/payments">
+    <soapenv:Header/>
+    <soapenv:Body>
+        <pay:ProcessPaymentRequest>
+            <pay:orderReference>FX-DEMO-0001</pay:orderReference>
+            <pay:customerId>2</pay:customerId>
+            <pay:amount>3567.00</pay:amount>
+            <pay:currency>LKR</pay:currency>
+            <pay:method>CARD</pay:method>
+            <pay:cardHolderName>Kasun Perera</pay:cardHolderName>
+            <pay:cardNumber>4539578763621486</pay:cardNumber>
+            <pay:expiryMonth>8</pay:expiryMonth>
+            <pay:expiryYear>2029</pay:expiryYear>
+            <pay:cvv>123</pay:cvv>
+        </pay:ProcessPaymentRequest>
+    </soapenv:Body>
+</soapenv:Envelope>

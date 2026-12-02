@@ -1,0 +1,157 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  FoodExpress Payment Service - SOAP contract.
+
+  This schema is the single source of truth for the payment web service. Spring Web
+  Services reads it at start-up and generates the WSDL from it, so the WSDL published
+  at http://localhost:8084/ws/payments.wsdl can never drift away from this file.
+
+  Namespace: http://foodexpress.sab.ac.lk/payments
+-->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           xmlns:tns="http://foodexpress.sab.ac.lk/payments"
+           targetNamespace="http://foodexpress.sab.ac.lk/payments"
+           elementFormDefault="qualified">
+
+    <!-- ===================== shared simple types ===================== -->
+
+    <xs:simpleType name="PaymentMethod">
+        <xs:annotation>
+            <xs:documentation>How the customer chose to pay.</xs:documentation>
+        </xs:annotation>
+        <xs:restriction base="xs:string">
+            <xs:enumeration value="CARD"/>
+            <xs:enumeration value="CASH_ON_DELIVERY"/>
+            <xs:enumeration value="WALLET"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <xs:simpleType name="PaymentStatus">
+        <xs:annotation>
+            <xs:documentation>
+                AUTHORIZED - funds reserved, the order may be confirmed.
+                PENDING    - cash on delivery, money is collected by the rider.
+                DECLINED   - the payment instrument was rejected.
+                REFUNDED   - an authorised payment was reversed after cancellation.
+            </xs:documentation>
+        </xs:annotation>
+        <xs:restriction base="xs:string">
+            <xs:enumeration value="AUTHORIZED"/>
+            <xs:enumeration value="PENDING"/>
+            <xs:enumeration value="DECLINED"/>
+            <xs:enumeration value="REFUNDED"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <xs:simpleType name="CurrencyCode">
+        <xs:restriction base="xs:string">
+            <xs:pattern value="[A-Z]{3}"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <!-- ===================== operation 1: ProcessPayment ===================== -->
+
+    <xs:element name="ProcessPaymentRequest">
+        <xs:annotation>
+            <xs:documentation>
+                Sent by order-service during checkout to authorise a payment.
+                The card details are only required when method = CARD.
+            </xs:documentation>
+        </xs:annotation>
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="orderReference" type="xs:string"/>
+                <xs:element name="customerId" type="xs:long"/>
+                <xs:element name="amount" type="xs:decimal"/>
+                <xs:element name="currency" type="tns:CurrencyCode"/>
+                <xs:element name="method" type="tns:PaymentMethod"/>
+                <xs:element name="cardHolderName" type="xs:string" minOccurs="0"/>
+                <xs:element name="cardNumber" type="xs:string" minOccurs="0"/>
+                <xs:element name="expiryMonth" type="xs:int" minOccurs="0"/>
+                <xs:element name="expiryYear" type="xs:int" minOccurs="0"/>
+                <xs:element name="cvv" type="xs:string" minOccurs="0"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+
+    <xs:element name="ProcessPaymentResponse">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="transactionId" type="xs:string"/>
+                <xs:element name="orderReference" type="xs:string"/>
+                <xs:element name="status" type="tns:PaymentStatus"/>
+                <xs:element name="amount" type="xs:decimal"/>
+                <xs:element name="currency" type="tns:CurrencyCode"/>
+                <xs:element name="method" type="tns:PaymentMethod"/>
+                <xs:element name="authorizationCode" type="xs:string" minOccurs="0"/>
+                <xs:element name="maskedCardNumber" type="xs:string" minOccurs="0"/>
+                <xs:element name="message" type="xs:string"/>
+                <xs:element name="processedAt" type="xs:dateTime"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+
+    <!-- ===================== operation 2: GetPaymentStatus ===================== -->
+
+    <xs:element name="GetPaymentStatusRequest">
+        <xs:annotation>
+            <xs:documentation>
+                Look a payment up again, by transaction id or by order reference.
+                Exactly one of the two must be supplied.
+            </xs:documentation>
+        </xs:annotation>
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="transactionId" type="xs:string" minOccurs="0"/>
+                <xs:element name="orderReference" type="xs:string" minOccurs="0"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+
+    <xs:element name="GetPaymentStatusResponse">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="transactionId" type="xs:string"/>
+                <xs:element name="orderReference" type="xs:string"/>
+                <xs:element name="status" type="tns:PaymentStatus"/>
+                <xs:element name="amount" type="xs:decimal"/>
+                <xs:element name="currency" type="tns:CurrencyCode"/>
+                <xs:element name="method" type="tns:PaymentMethod"/>
+                <xs:element name="message" type="xs:string"/>
+                <xs:element name="processedAt" type="xs:dateTime"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+
+    <!-- ===================== operation 3: RefundPayment ===================== -->
+
+    <xs:element name="RefundPaymentRequest">
+        <xs:annotation>
+            <xs:documentation>
+                Reverse an authorised payment. Called by order-service when a
+                confirmed order is cancelled before it is delivered.
+            </xs:documentation>
+        </xs:annotation>
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="transactionId" type="xs:string"/>
+                <xs:element name="reason" type="xs:string"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+
+    <xs:element name="RefundPaymentResponse">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="transactionId" type="xs:string"/>
+                <xs:element name="orderReference" type="xs:string"/>
+                <xs:element name="status" type="tns:PaymentStatus"/>
+                <xs:element name="refundedAmount" type="xs:decimal"/>
+                <xs:element name="currency" type="tns:CurrencyCode"/>
+                <xs:element name="message" type="xs:string"/>
+                <xs:element name="refundedAt" type="xs:dateTime"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+
+</xs:schema>

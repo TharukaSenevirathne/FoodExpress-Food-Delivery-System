@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  ProcessPayment - a CARD payment with no card number.
+
+  This breaks the contract rather than failing a business rule, so the answer is a
+  SOAP Fault:
+
+      <faultcode>SOAP-ENV:Client</faultcode>
+      <faultstring>cardNumber is required for a CARD payment</faultstring>
+
+  Use this to show the difference between a fault and a decline.
+-->
+<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"
+                  xmlns:pay="http://foodexpress.sab.ac.lk/payments">
+    <soapenv:Header/>
+    <soapenv:Body>
+        <pay:ProcessPaymentRequest>
+            <pay:orderReference>FX-DEMO-0003</pay:orderReference>
+            <pay:customerId>2</pay:customerId>
+            <pay:amount>1000.00</pay:amount>
+            <pay:currency>LKR</pay:currency>
+            <pay:method>CARD</pay:method>
+            <pay:cardHolderName>Kasun Perera</pay:cardHolderName>
+        </pay:ProcessPaymentRequest>
+    </soapenv:Body>
+</soapenv:Envelope>

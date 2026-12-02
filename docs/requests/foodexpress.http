@@ -1,0 +1,554 @@
+###############################################################################
+# FoodExpress - REST request collection
+#
+# Open this file in VS Code (REST Client extension) or IntelliJ IDEA and click
+# the "Send Request" link above each block.
+#
+# Start at the top: run the login request first, copy the token it returns into
+# the @token variable below, and everything else will work.
+#
+# Every request goes to the API gateway on 8080, never to a service directly.
+###############################################################################
+
+@gateway = http://localhost:8080
+
+# Paste the "token" value from the login response here.
+@token = PASTE_THE_TOKEN_HERE
+
+# Filled in from earlier responses as you work through the file.
+@orderId = 1
+@restaurantId = 1
+@deliveryId = 1
+
+
+###############################################################################
+# 1 - AUTHENTICATION  (user-service :8081)
+###############################################################################
+
+### Log in as the demo customer. Copy "token" from the response into @token above.
+POST {{gateway}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "kasun@example.com",
+  "password": "Pass@123"
+}
+
+### Log in as the restaurant owner of Spice Hut
+POST {{gateway}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "owner.spicehut@example.com",
+  "password": "Pass@123"
+}
+
+### Log in as a rider
+POST {{gateway}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "rider.sunil@example.com",
+  "password": "Pass@123"
+}
+
+### Log in as the administrator
+POST {{gateway}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "admin@foodexpress.lk",
+  "password": "Admin@123"
+}
+
+### Register a new customer
+POST {{gateway}}/api/auth/register
+Content-Type: application/json
+
+{
+  "fullName": "Amali Perera",
+  "email": "amali@example.com",
+  "password": "Pass@123",
+  "phone": "0771234567",
+  "address": "15 Temple Road, Kandy",
+  "role": "CUSTOMER"
+}
+
+### VALIDATION FAILURE - expect 400 with one entry per broken rule
+POST {{gateway}}/api/auth/register
+Content-Type: application/json
+
+{
+  "fullName": "X",
+  "email": "not-an-email",
+  "password": "123",
+  "phone": "12345",
+  "role": "CUSTOMER"
+}
+
+### ADMIN cannot be created through registration - expect 403
+POST {{gateway}}/api/auth/register
+Content-Type: application/json
+
+{
+  "fullName": "Sneaky Admin",
+  "email": "sneaky@example.com",
+  "password": "Pass@123",
+  "role": "ADMIN"
+}
+
+### Who am I
+GET {{gateway}}/api/auth/me
+Authorization: Bearer {{token}}
+
+### NO TOKEN on a protected route - expect 401
+GET {{gateway}}/api/orders/mine
+
+
+###############################################################################
+# 2 - CATALOGUE, JSON AND XML  (restaurant-service :8082)
+###############################################################################
+
+### All restaurants, as JSON
+GET {{gateway}}/api/restaurants
+Accept: application/json
+
+### THE SAME URL, as XML - this is content negotiation
+GET {{gateway}}/api/restaurants
+Accept: application/xml
+
+### One restaurant, as JSON
+GET {{gateway}}/api/restaurants/{{restaurantId}}
+Accept: application/json
+
+### The same restaurant, as XML
+GET {{gateway}}/api/restaurants/{{restaurantId}}
+Accept: application/xml
+
+### Same thing again, chosen with a query parameter instead of a header
+GET {{gateway}}/api/restaurants/{{restaurantId}}?format=xml
+
+### Search: filters combine with AND, all optional
+GET {{gateway}}/api/restaurants?cuisine=Seafood&openOnly=true
+Accept: application/json
+
+### The cuisines used to build the filter dropdown
+GET {{gateway}}/api/restaurants/cuisines
+
+### The menu of a restaurant
+GET {{gateway}}/api/restaurants/{{restaurantId}}/menu
+Accept: application/json
+
+### The menu as XML
+GET {{gateway}}/api/restaurants/{{restaurantId}}/menu
+Accept: application/xml
+
+### One dish
+GET {{gateway}}/api/menu-items/1
+
+### The restaurants of the signed-in owner (use an OWNER token)
+GET {{gateway}}/api/restaurants/mine
+Authorization: Bearer {{token}}
+
+### Close the kitchen (OWNER token) - checkout is then refused for this restaurant
+PATCH {{gateway}}/api/restaurants/{{restaurantId}}/status
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "open": false }
+
+### Open it again
+PATCH {{gateway}}/api/restaurants/{{restaurantId}}/status
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "open": true }
+
+### Add a dish (OWNER token)
+POST {{gateway}}/api/restaurants/{{restaurantId}}/menu
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Cuttlefish Fried Rice",
+  "description": "Fried rice tossed with cuttlefish and spring onion",
+  "category": "Rice",
+  "price": 1850.00,
+  "vegetarian": false
+}
+
+### Mark a dish sold out (OWNER token)
+PATCH {{gateway}}/api/menu-items/1/availability
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "available": false }
+
+### THE INTER-SERVICE PRICING CALL
+# This is what order-service sends during checkout. Note that no price is sent -
+# only ids and quantities - and the response carries the authoritative prices.
+POST {{gateway}}/api/restaurants/{{restaurantId}}/menu/validate
+Content-Type: application/json
+
+{
+  "lines": [
+    { "menuItemId": 1, "quantity": 2 },
+    { "menuItemId": 2, "quantity": 1 }
+  ]
+}
+
+### The same call with a dish from a DIFFERENT restaurant - see "problems"
+POST {{gateway}}/api/restaurants/{{restaurantId}}/menu/validate
+Content-Type: application/json
+
+{
+  "lines": [
+    { "menuItemId": 1, "quantity": 1 },
+    { "menuItemId": 7, "quantity": 1 }
+  ]
+}
+
+
+###############################################################################
+# 3 - CHECKOUT  (order-service :8083 -> restaurant, payment over SOAP, ...)
+###############################################################################
+
+### Place an order with a card that is AUTHORIZED
+# Record the "id" from the response into @orderId above.
+POST {{gateway}}/api/orders
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "restaurantId": 1,
+  "items": [
+    { "menuItemId": 1, "quantity": 2 },
+    { "menuItemId": 2, "quantity": 1 }
+  ],
+  "deliveryAddress": "42 Galle Road, Colombo 03",
+  "deliveryNote": "Ring the bell twice",
+  "paymentMethod": "CARD",
+  "cardHolderName": "Kasun Perera",
+  "cardNumber": "4539 5787 6362 1486",
+  "expiryMonth": 8,
+  "expiryYear": 2029,
+  "cvv": "123"
+}
+
+### Place an order that the bank DECLINES
+# Still 201 Created, but status = PAYMENT_FAILED. Read "paymentMessage".
+POST {{gateway}}/api/orders
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "restaurantId": 1,
+  "items": [ { "menuItemId": 1, "quantity": 1 } ],
+  "deliveryAddress": "42 Galle Road, Colombo 03",
+  "paymentMethod": "CARD",
+  "cardHolderName": "Kasun Perera",
+  "cardNumber": "4539 0000 0002 0000",
+  "expiryMonth": 8,
+  "expiryYear": 2029,
+  "cvv": "123"
+}
+
+### Cash on delivery - the SOAP service returns PENDING
+POST {{gateway}}/api/orders
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "restaurantId": 1,
+  "items": [ { "menuItemId": 2, "quantity": 1 } ],
+  "deliveryAddress": "42 Galle Road, Colombo 03",
+  "paymentMethod": "CASH_ON_DELIVERY"
+}
+
+### UNKNOWN DISH - expect 409 with the reason from restaurant-service
+POST {{gateway}}/api/orders
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "restaurantId": 1,
+  "items": [ { "menuItemId": 9999, "quantity": 1 } ],
+  "deliveryAddress": "42 Galle Road, Colombo 03",
+  "paymentMethod": "CASH_ON_DELIVERY"
+}
+
+### EMPTY BASKET - expect 400 from Bean Validation
+POST {{gateway}}/api/orders
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "restaurantId": 1,
+  "items": [],
+  "deliveryAddress": "42 Galle Road, Colombo 03",
+  "paymentMethod": "CASH_ON_DELIVERY"
+}
+
+### My orders
+GET {{gateway}}/api/orders/mine
+Authorization: Bearer {{token}}
+
+### One order
+GET {{gateway}}/api/orders/{{orderId}}
+Authorization: Bearer {{token}}
+
+### THE RAW SOAP ENVELOPES for that order
+# This is the request/response evidence for the demonstration.
+GET {{gateway}}/api/payments/orders/{{orderId}}/soap-trace
+Authorization: Bearer {{token}}
+
+### Where the SOAP service is, according to Eureka, and where its WSDL is
+GET {{gateway}}/api/payments/service-endpoint
+
+### The restaurant queue (OWNER token)
+GET {{gateway}}/api/orders?restaurantId=1
+Authorization: Bearer {{token}}
+
+### Move the order along (OWNER token): CONFIRMED -> PREPARING
+PATCH {{gateway}}/api/orders/{{orderId}}/status
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "status": "PREPARING" }
+
+### PREPARING -> READY_FOR_PICKUP (OWNER token)
+PATCH {{gateway}}/api/orders/{{orderId}}/status
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "status": "READY_FOR_PICKUP" }
+
+### ILLEGAL TRANSITION - expect 409 listing what is allowed
+PATCH {{gateway}}/api/orders/{{orderId}}/status
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "status": "DELIVERED" }
+
+### Cancel a paid order - this triggers the RefundPayment SOAP call
+POST {{gateway}}/api/orders/{{orderId}}/cancel
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "reason": "Ordered by mistake" }
+
+### All orders (ADMIN token)
+GET {{gateway}}/api/orders
+Authorization: Bearer {{token}}
+
+
+###############################################################################
+# 4 - DELIVERY  (delivery-service :8085)
+###############################################################################
+
+### The open job board (RIDER token)
+GET {{gateway}}/api/deliveries/available
+Authorization: Bearer {{token}}
+
+### Accept a job (RIDER token) - record the id into @deliveryId
+POST {{gateway}}/api/deliveries/{{deliveryId}}/accept
+Authorization: Bearer {{token}}
+
+### My jobs (RIDER token)
+GET {{gateway}}/api/deliveries/mine
+Authorization: Bearer {{token}}
+
+### Picked up (RIDER token)
+# delivery-service pushes OUT_FOR_DELIVERY to order-service.
+# Expect 409 if the kitchen has not marked the order READY_FOR_PICKUP yet.
+PATCH {{gateway}}/api/deliveries/{{deliveryId}}/status
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "status": "PICKED_UP" }
+
+### Delivered (RIDER token) - the order becomes DELIVERED too
+PATCH {{gateway}}/api/deliveries/{{deliveryId}}/status
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "status": "DELIVERED" }
+
+### Track the delivery of an order (CUSTOMER token)
+GET {{gateway}}/api/deliveries/order/FX-20261201-0001
+Authorization: Bearer {{token}}
+
+### All deliveries (ADMIN token)
+GET {{gateway}}/api/deliveries
+Authorization: Bearer {{token}}
+
+
+###############################################################################
+# 5 - NOTIFICATIONS AND REVIEWS  (:8086, :8087)
+###############################################################################
+
+### My notifications
+GET {{gateway}}/api/notifications/mine
+Authorization: Bearer {{token}}
+
+### Unread badge count
+GET {{gateway}}/api/notifications/unread-count
+Authorization: Bearer {{token}}
+
+### Mark the whole inbox as read
+PATCH {{gateway}}/api/notifications/read-all
+Authorization: Bearer {{token}}
+
+### Write a review (CUSTOMER token)
+# review-service first asks order-service whether this order really was delivered
+# to this customer, then pushes the new average to restaurant-service.
+POST {{gateway}}/api/reviews
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "orderReference": "FX-20261201-0001",
+  "rating": 5,
+  "comment": "Excellent kottu and the rider was very quick."
+}
+
+### REVIEW AN ORDER THAT DOES NOT EXIST - expect 404
+POST {{gateway}}/api/reviews
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "orderReference": "FX-NOT-A-REAL-ORDER",
+  "rating": 5,
+  "comment": "Trying to game the ratings"
+}
+
+### Public ratings of a restaurant - no token needed
+GET {{gateway}}/api/reviews/restaurant/1
+
+### My reviews
+GET {{gateway}}/api/reviews/mine
+Authorization: Bearer {{token}}
+
+
+###############################################################################
+# 6 - SERVICE DISCOVERY  (api-gateway :8080)
+###############################################################################
+
+### What is registered in Eureka right now
+GET {{gateway}}/api/registry/services
+
+### The gateway routing table
+GET {{gateway}}/api/registry/routes
+
+### Which routes need no token
+GET {{gateway}}/api/registry/public-routes
+
+### Eureka's own dashboard data
+GET http://localhost:8761/eureka/apps
+Accept: application/json
+
+
+###############################################################################
+# 7 - THE SOAP SERVICE  (payment-service :8084)
+###############################################################################
+
+### The WSDL, generated from payments.xsd
+GET http://localhost:8084/ws/payments.wsdl
+
+### The same WSDL through the gateway
+GET {{gateway}}/ws/payments.wsdl
+
+### ProcessPayment - authorised
+POST {{gateway}}/ws
+Content-Type: text/xml; charset=utf-8
+
+<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"
+                  xmlns:pay="http://foodexpress.sab.ac.lk/payments">
+  <soapenv:Header/>
+  <soapenv:Body>
+    <pay:ProcessPaymentRequest>
+      <pay:orderReference>FX-HTTP-0001</pay:orderReference>
+      <pay:customerId>2</pay:customerId>
+      <pay:amount>2500.00</pay:amount>
+      <pay:currency>LKR</pay:currency>
+      <pay:method>CARD</pay:method>
+      <pay:cardHolderName>Kasun Perera</pay:cardHolderName>
+      <pay:cardNumber>4539578763621486</pay:cardNumber>
+      <pay:expiryMonth>8</pay:expiryMonth>
+      <pay:expiryYear>2029</pay:expiryYear>
+      <pay:cvv>123</pay:cvv>
+    </pay:ProcessPaymentRequest>
+  </soapenv:Body>
+</soapenv:Envelope>
+
+### ProcessPayment - declined by the bank (valid number, ends in 0000)
+POST {{gateway}}/ws
+Content-Type: text/xml; charset=utf-8
+
+<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"
+                  xmlns:pay="http://foodexpress.sab.ac.lk/payments">
+  <soapenv:Header/>
+  <soapenv:Body>
+    <pay:ProcessPaymentRequest>
+      <pay:orderReference>FX-HTTP-0002</pay:orderReference>
+      <pay:customerId>2</pay:customerId>
+      <pay:amount>900.00</pay:amount>
+      <pay:currency>LKR</pay:currency>
+      <pay:method>CARD</pay:method>
+      <pay:cardHolderName>Kasun Perera</pay:cardHolderName>
+      <pay:cardNumber>4539000000020000</pay:cardNumber>
+      <pay:expiryMonth>8</pay:expiryMonth>
+      <pay:expiryYear>2029</pay:expiryYear>
+      <pay:cvv>123</pay:cvv>
+    </pay:ProcessPaymentRequest>
+  </soapenv:Body>
+</soapenv:Envelope>
+
+### ProcessPayment - SOAP FAULT, because the contract is broken (no card number)
+POST {{gateway}}/ws
+Content-Type: text/xml; charset=utf-8
+
+<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"
+                  xmlns:pay="http://foodexpress.sab.ac.lk/payments">
+  <soapenv:Header/>
+  <soapenv:Body>
+    <pay:ProcessPaymentRequest>
+      <pay:orderReference>FX-HTTP-0003</pay:orderReference>
+      <pay:customerId>2</pay:customerId>
+      <pay:amount>900.00</pay:amount>
+      <pay:currency>LKR</pay:currency>
+      <pay:method>CARD</pay:method>
+      <pay:cardHolderName>Kasun Perera</pay:cardHolderName>
+    </pay:ProcessPaymentRequest>
+  </soapenv:Body>
+</soapenv:Envelope>
+
+### GetPaymentStatus by order reference
+POST {{gateway}}/ws
+Content-Type: text/xml; charset=utf-8
+
+<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"
+                  xmlns:pay="http://foodexpress.sab.ac.lk/payments">
+  <soapenv:Header/>
+  <soapenv:Body>
+    <pay:GetPaymentStatusRequest>
+      <pay:orderReference>FX-HTTP-0001</pay:orderReference>
+    </pay:GetPaymentStatusRequest>
+  </soapenv:Body>
+</soapenv:Envelope>
+
+### RefundPayment - replace the transaction id with a real one first
+POST {{gateway}}/ws
+Content-Type: text/xml; charset=utf-8
+
+<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"
+                  xmlns:pay="http://foodexpress.sab.ac.lk/payments">
+  <soapenv:Header/>
+  <soapenv:Body>
+    <pay:RefundPaymentRequest>
+      <pay:transactionId>FXPAY-REPLACE-ME</pay:transactionId>
+      <pay:reason>Customer cancelled the order</pay:reason>
+    </pay:RefundPaymentRequest>
+  </soapenv:Body>
+</soapenv:Envelope>

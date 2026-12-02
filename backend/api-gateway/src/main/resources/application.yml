@@ -1,0 +1,39 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: api-gateway
+  main:
+    web-application-type: reactive
+
+foodexpress:
+  jwt:
+    # Shared HMAC secret: user-service signs the token, the gateway verifies it.
+    # In a real deployment this would come from an environment variable / vault.
+    secret: ${FOODEXPRESS_JWT_SECRET:foodexpress-is7108-sabaragamuwa-university-shared-signing-secret-2026}
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
+    # Pull the registry every 5 seconds instead of the 30 second default, so a
+    # service that is started during the demonstration becomes reachable quickly.
+    registry-fetch-interval-seconds: 5
+  instance:
+    prefer-ip-address: true
+    # Heartbeat every 5 seconds and expire after 15, so a service that is stopped
+    # during the demonstration disappears from the registry while we watch.
+    lease-renewal-interval-in-seconds: 5
+    lease-expiration-duration-in-seconds: 15
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,gateway
+
+logging:
+  level:
+    lk.ac.sab.foodexpress: INFO
+    org.springframework.cloud.gateway: INFO

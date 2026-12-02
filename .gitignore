@@ -1,0 +1,33 @@
+# ---- build output -------------------------------------------------------
+target/
+backend/*/target/
+dist/
+node_modules/
+
+# ---- runtime data and logs ----------------------------------------------
+# H2 database files, created on first start and re-seeded automatically.
+backend/data/
+backend/*/data/
+logs/
+scripts/.running-pids
+
+# ---- tooling ------------------------------------------------------------
+.tools/
+.mvn/wrapper/maven-wrapper.jar
+
+# ---- IDE ----------------------------------------------------------------
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/
+
+# ---- OS ------------------------------------------------------------------
+Thumbs.db
+.DS_Store
+
+# ---- local overrides ------------------------------------------------------
+*.local
+.env
+.env.local

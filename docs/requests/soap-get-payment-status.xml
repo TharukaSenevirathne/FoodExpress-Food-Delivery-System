@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  GetPaymentStatus - look a payment up again.
+
+  Supply EXACTLY ONE of transactionId or orderReference. Sending both, or neither,
+  produces a SOAP Fault.
+-->
+<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"
+                  xmlns:pay="http://foodexpress.sab.ac.lk/payments">
+    <soapenv:Header/>
+    <soapenv:Body>
+        <pay:GetPaymentStatusRequest>
+            <pay:orderReference>FX-DEMO-0001</pay:orderReference>
+        </pay:GetPaymentStatusRequest>
+    </soapenv:Body>
+</soapenv:Envelope>

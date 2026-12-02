@@ -1,0 +1,21 @@
+{
+  "name": "foodexpress-web",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "FoodExpress web client - IS 7108 Web Service Technology group project",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "react-router-dom": "^7.1.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.4",
+    "vite": "^6.0.7"
+  }
+}

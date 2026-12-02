@@ -1,0 +1,62 @@
+server:
+  port: 8083
+
+spring:
+  application:
+    name: order-service
+
+  datasource:
+    url: jdbc:h2:file:./data/orderdb;AUTO_SERVER=TRUE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+
+  jackson:
+    default-property-inclusion: non_null
+    serialization:
+      write-dates-as-timestamps: false
+
+foodexpress:
+  order:
+    # Platform commission added on top of the food total, as a fraction.
+    service-charge-rate: 0.02
+  payment:
+    # Only used if PAYMENT-SERVICE is not registered in Eureka, so that a developer
+    # can run order-service on its own. The normal path is service discovery.
+    fallback-endpoint: http://localhost:8084/ws
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
+    # Pull the registry every 5 seconds instead of the 30 second default, so a
+    # service that is started during the demonstration becomes reachable quickly.
+    registry-fetch-interval-seconds: 5
+  instance:
+    prefer-ip-address: true
+    # Heartbeat every 5 seconds and expire after 15, so a service that is stopped
+    # during the demonstration disappears from the registry while we watch.
+    lease-renewal-interval-in-seconds: 5
+    lease-expiration-duration-in-seconds: 15
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+logging:
+  level:
+    lk.ac.sab.foodexpress: INFO
+    # Set to DEBUG to print the full SOAP envelopes that order-service sends.
+    lk.ac.sab.foodexpress.order.soap: INFO
