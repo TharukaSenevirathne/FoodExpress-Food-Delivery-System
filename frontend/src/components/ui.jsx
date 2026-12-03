@@ -122,13 +122,39 @@ export function Field({ label, hint, error, children }) {
   )
 }
 
-/** A coloured tile standing in for a dish photo, so the demo needs no network images. */
-export function FoodThumb({ name, size = 'md' }) {
-  const hue = [...String(name ?? '')].reduce((acc, char) => acc + char.charCodeAt(0), 0) % 360
+const RESTAURANT_IMAGES = {
+  'spice hut': '/images/restaurants/spice-hut.jpg',
+  'colombo grill': '/images/restaurants/colombo-grill.jpg',
+  'ocean basket': '/images/restaurants/ocean-basket.svg',
+}
+
+export function resolveRestaurantImage(name, imageUrl) {
+  if (imageUrl && !imageUrl.endsWith('.png')) return imageUrl
+  const key = String(name ?? '').trim().toLowerCase()
+  return RESTAURANT_IMAGES[key] ?? imageUrl ?? null
+}
+
+const SOLID_THUMB_COLORS = ['#b64522', '#26694a', '#245b87', '#7b4628', '#5b427c', '#98591c']
+
+/** Restaurant photo or clean solid monogram tile (no gradient backgrounds). */
+export function FoodThumb({ name, imageUrl, size = 'md' }) {
+  const src = resolveRestaurantImage(name, imageUrl)
+  if (src) {
+    return (
+      <div className={`thumb thumb-${size} thumb-photo`}>
+        <img src={src} alt={name ?? 'Food'} loading="lazy" />
+      </div>
+    )
+  }
+
+  const index =
+    [...String(name ?? '')].reduce((acc, char) => acc + char.charCodeAt(0), 0) %
+    SOLID_THUMB_COLORS.length
+
   return (
     <div
       className={`thumb thumb-${size}`}
-      style={{ background: `linear-gradient(135deg, hsl(${hue} 62% 58%), hsl(${(hue + 40) % 360} 68% 44%))` }}
+      style={{ backgroundColor: SOLID_THUMB_COLORS[index] }}
       aria-hidden="true"
     >
       {String(name ?? '?').charAt(0).toUpperCase()}

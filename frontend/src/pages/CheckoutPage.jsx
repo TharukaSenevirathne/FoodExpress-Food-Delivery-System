@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, Navigate, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { orders as ordersApi } from '../api/endpoints.js'
 import { useCart } from '../context/CartContext.jsx'
 import { useAuth } from '../context/AuthContext.jsx'
@@ -21,9 +21,19 @@ const TEST_CARDS = [
  * carries the payment result.
  */
 export default function CheckoutPage() {
-  const { cart, itemsTotal, isEmpty, clear } = useCart()
+  const { groups, clearRestaurant } = useCart()
   const { user } = useAuth()
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+
+  const requestedRestaurantId = Number(searchParams.get('restaurantId'))
+  const activeGroup =
+    (requestedRestaurantId
+      ? groups.find((g) => g.restaurant.id === requestedRestaurantId)
+      : null) ?? groups[0]
+  const activeCart = activeGroup ?? { restaurant: null, lines: [], itemsTotal: 0 }
+  const isGroupEmpty = activeCart.lines.length === 0
+  const itemsTotal = activeCart.itemsTotal ?? 0
 
   const [form, setForm] = useState({
     deliveryAddress: user?.address ?? '',
@@ -42,7 +52,7 @@ export default function CheckoutPage() {
 
   // Emptying the basket after a successful order would otherwise trip this guard and
   // bounce the customer to /cart before the redirect to their new order happens.
-  if (isEmpty && !declined && !placed) return <Navigate to="/cart" replace />
+  if (isGroupEmpty && !declined && !placed) return <Navigate to="/cart" replace />
 
   const update = (key) => (event) => {
     setForm((current) => ({ ...current, [key]: event.target.value }))
@@ -55,8 +65,8 @@ export default function CheckoutPage() {
     setDeclined(null)
 
     const payload = {
-      restaurantId: cart.restaurant.id,
-      items: cart.lines.map((line) => ({ menuItemId: line.menuItemId, quantity: line.quantity })),
+      restaurantId: activeCart.restaurant.id,
+      items: activeCart.lines.map((line) => ({ menuItemId: line.menuItemId, quantity: line.quantity })),
       deliveryAddress: form.deliveryAddress,
       deliveryNote: form.deliveryNote || null,
       paymentMethod: form.paymentMethod,
@@ -82,7 +92,7 @@ export default function CheckoutPage() {
       }
 
       setPlaced(true)
-      clear()
+      clearRestaurant(activeCart.restaurant.id)
       navigate(`/orders/${order.id}`, { replace: true })
     } catch (caught) {
       setError(caught)
@@ -91,7 +101,7 @@ export default function CheckoutPage() {
     }
   }
 
-  const deliveryFee = Number(cart.restaurant?.deliveryFee ?? 0)
+  const deliveryFee = Number(activeCart.restaurant?.deliveryFee ?? 0)
   const serviceCharge = Math.round(itemsTotal * 0.02 * 100) / 100
 
   return (
@@ -216,9 +226,9 @@ export default function CheckoutPage() {
 
         <aside>
           <div className="card">
-            <h3>{cart.restaurant?.name}</h3>
+            <h3>{activeCart.restaurant?.name}</h3>
 
-            {cart.lines.map((line) => (
+            {activeCart.lines.map((line) => (
               <div className="totals-row" key={line.menuItemId}>
                 <span>
                   {line.quantity} &times; {line.name}

@@ -15,6 +15,8 @@ public interface DeliveryRepository extends JpaRepository<Delivery, Long> {
 
     List<Delivery> findByRiderIdOrderByIdDesc(Long riderId);
 
+    List<Delivery> findByRestaurantIdOrderByIdDesc(Long restaurantId);
+
     List<Delivery> findAllByOrderByIdDesc();
 
     long countByRiderIdAndStatusIn(Long riderId, List<DeliveryStatus> statuses);

@@ -2,6 +2,7 @@ package lk.ac.sab.foodexpress.delivery.web;
 
 import jakarta.validation.Valid;
 import lk.ac.sab.foodexpress.common.security.CallerContext;
+import lk.ac.sab.foodexpress.delivery.dto.AssignRiderRequest;
 import lk.ac.sab.foodexpress.delivery.dto.CreateDeliveryRequest;
 import lk.ac.sab.foodexpress.delivery.dto.DeliveryResponse;
 import lk.ac.sab.foodexpress.delivery.dto.DeliveryStatusChangeRequest;
@@ -66,6 +67,18 @@ public class DeliveryController {
     @PostMapping(value = "/{id}/accept", produces = JSON)
     public DeliveryResponse accept(@PathVariable Long id, CallerContext caller) {
         return deliveryService.accept(id, caller);
+    }
+
+    @PostMapping(value = "/{id}/assign", consumes = JSON, produces = JSON)
+    public DeliveryResponse assign(@PathVariable Long id,
+                                   @Valid @RequestBody AssignRiderRequest request,
+                                   CallerContext caller) {
+        return deliveryService.assign(id, request.riderId(), caller);
+    }
+
+    @GetMapping(value = "/restaurant/{restaurantId}", produces = JSON)
+    public List<DeliveryResponse> forRestaurant(@PathVariable Long restaurantId, CallerContext caller) {
+        return deliveryService.forRestaurant(restaurantId, caller);
     }
 
     @PatchMapping(value = "/{id}/status", consumes = JSON, produces = JSON)

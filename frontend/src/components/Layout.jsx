@@ -16,7 +16,7 @@ export default function Layout() {
       <header className="header">
         <div className="header-inner">
           <Link to="/" className="brand">
-            <span className="brand-mark">FX</span>
+            <img src="/images/logo.jpg" alt="FoodExpress logo" className="brand-logo" />
             <span className="brand-text">
               Food<strong>Express</strong>
             </span>
@@ -26,7 +26,7 @@ export default function Layout() {
             <NavLink to="/" end>
               Restaurants
             </NavLink>
-            {hasRole('CUSTOMER', 'ADMIN') ? <NavLink to="/orders">My orders</NavLink> : null}
+            {hasRole('CUSTOMER') ? <NavLink to="/orders">My orders</NavLink> : null}
             {hasRole('RESTAURANT_OWNER') ? <NavLink to="/owner">Restaurant</NavLink> : null}
             {hasRole('RIDER') ? <NavLink to="/rider">Deliveries</NavLink> : null}
             {hasRole('ADMIN') ? <NavLink to="/admin">Admin</NavLink> : null}
@@ -36,10 +36,12 @@ export default function Layout() {
           <div className="header-actions">
             {isLoggedIn ? <NotificationBell /> : null}
 
-            <Link to="/cart" className="cart-link" aria-label={`Basket, ${itemCount} items`}>
-              Basket
-              {itemCount > 0 ? <span className="cart-count">{itemCount}</span> : null}
-            </Link>
+            {!isLoggedIn || hasRole('CUSTOMER') ? (
+              <Link to="/cart" className="cart-link" aria-label={`Basket, ${itemCount} items`}>
+                Basket
+                {itemCount > 0 ? <span className="cart-count">{itemCount}</span> : null}
+              </Link>
+            ) : null}
 
             {isLoggedIn ? (
               <div className="user-chip">

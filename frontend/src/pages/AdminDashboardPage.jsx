@@ -128,49 +128,125 @@ function OrdersTab() {
 }
 
 function DeliveriesTab() {
-  const { data, error, loading } = useAsync(() => deliveriesApi.all(), [])
+  const { data, error, loading, reload } = useAsync(() => deliveriesApi.all(), [])
+  const { data: allRiders } = useAsync(() => usersApi.list('RIDER'), [])
+  const [selectedRiders, setSelectedRiders] = useState({})
+  const [actionError, setActionError] = useState(null)
+  const [busyId, setBusyId] = useState(null)
+
+  const activeRiders = (allRiders ?? []).filter((rider) => rider.active)
+
+  const assignRider = async (job) => {
+    const riderId = Number(selectedRiders[job.id] ?? job.riderId ?? activeRiders[0]?.id)
+    if (!riderId) return
+    setBusyId(job.id)
+    setActionError(null)
+    try {
+      await deliveriesApi.assign(job.id, riderId)
+      await reload()
+    } catch (caught) {
+      setActionError(caught)
+    } finally {
+      setBusyId(null)
+    }
+  }
 
   if (loading) return <Spinner label="Loading deliveries" />
   if (error) return <ErrorBox error={error} />
 
   return (
-    <div className="card">
-      <div className="card-head">
-        <h2>All deliveries</h2>
-        <span className="faint">
-          <code>GET /api/deliveries</code>
-        </span>
-      </div>
+    <>
+      <ErrorBox error={actionError} onDismiss={() => setActionError(null)} />
 
-      <div className="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Order</th>
-              <th>Restaurant</th>
-              <th>Customer</th>
-              <th>Rider</th>
-              <th>Status</th>
-              <th>Created</th>
-            </tr>
-          </thead>
-          <tbody>
-            {(data ?? []).map((job) => (
-              <tr key={job.id}>
-                <td className="mono">{job.orderReference}</td>
-                <td>{job.restaurantName}</td>
-                <td>{job.customerName}</td>
-                <td>{job.riderName ?? <span className="faint">unassigned</span>}</td>
-                <td>
-                  <StatusBadge status={job.status} />
-                </td>
-                <td className="faint">{formatDateTime(job.createdAt)}</td>
+      <div className="card">
+        <div className="card-head">
+          <h2>All deliveries</h2>
+          <span className="faint">
+            <code>GET /api/deliveries</code>
+          </span>
+        </div>
+
+        {(data ?? []).length === 0 ? (
+          <p className="muted" style={{ marginBottom: 0 }}>
+            No delivery jobs yet. A delivery job appears here automatically as soon as a customer
+            places and pays for an order, and you can assign a rider to it right here.
+          </p>
+        ) : (
+          <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Order</th>
+                <th>Restaurant</th>
+                <th>Customer</th>
+                <th>Rider</th>
+                <th>Status</th>
+                <th>Created</th>
+                <th>Assign rider</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {(data ?? []).map((job) => {
+                const canAssign =
+                  ['PENDING_ASSIGNMENT', 'ASSIGNED'].includes(job.status) && activeRiders.length > 0
+                const chosenRiderId =
+                  selectedRiders[job.id] ?? job.riderId ?? activeRiders[0]?.id ?? ''
+
+                return (
+                  <tr key={job.id}>
+                    <td className="mono">{job.orderReference}</td>
+                    <td>{job.restaurantName}</td>
+                    <td>{job.customerName}</td>
+                    <td>{job.riderName ?? <span className="faint">unassigned</span>}</td>
+                    <td>
+                      <StatusBadge status={job.status} />
+                    </td>
+                    <td className="faint">{formatDateTime(job.createdAt)}</td>
+                    <td>
+                      {canAssign ? (
+                        <div className="assign-inline">
+                          <select
+                            aria-label={`Assign rider for ${job.orderReference}`}
+                            value={chosenRiderId}
+                            onChange={(e) =>
+                              setSelectedRiders((prev) => ({
+                                ...prev,
+                                [job.id]: Number(e.target.value),
+                              }))
+                            }
+                          >
+                            {activeRiders.map((rider) => (
+                              <option key={rider.id} value={rider.id}>
+                                {rider.fullName}
+                              </option>
+                            ))}
+                          </select>
+                          <button
+                            type="button"
+                            className="btn btn-primary btn-sm"
+                            disabled={busyId === job.id}
+                            onClick={() => assignRider(job)}
+                          >
+                            {job.riderId ? 'Reassign' : 'Assign'}
+                          </button>
+                        </div>
+                      ) : (
+                        <span className="faint">
+                          {activeRiders.length === 0 && ['PENDING_ASSIGNMENT', 'ASSIGNED'].includes(job.status)
+                            ? 'No active riders'
+                            : '—'}
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+          </div>
+        )}
       </div>
-    </div>
+    </>
   )
 }
 

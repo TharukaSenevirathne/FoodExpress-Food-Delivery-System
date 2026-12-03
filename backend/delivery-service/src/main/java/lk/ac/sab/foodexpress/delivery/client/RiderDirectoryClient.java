@@ -24,7 +24,7 @@ public class RiderDirectoryClient {
         this.restClient = loadBalancedRestClientBuilder.baseUrl(SERVICE_URL).build();
     }
 
-    public record RiderSummary(Long id, String fullName, String email, String phone, String role) {}
+    public record RiderSummary(Long id, String fullName, String email, String phone, String role, boolean active) {}
 
     public Optional<RiderSummary> findRider(Long riderId) {
         try {

@@ -4,6 +4,7 @@ import {
   orders as ordersApi,
   deliveries as deliveriesApi,
   reviews as reviewsApi,
+  users as usersApi,
 } from '../api/endpoints.js'
 import { useAsync } from '../hooks/useAsync.js'
 import { useAuth } from '../context/AuthContext.jsx'
@@ -29,14 +30,21 @@ const ORDER_STEPS = ['CONFIRMED', 'PREPARING', 'READY_FOR_PICKUP', 'OUT_FOR_DELI
  */
 export default function OrderDetailPage() {
   const { id } = useParams()
-  const { user } = useAuth()
+  const { user, hasRole } = useAuth()
+  const canAssignDelivery = hasRole('ADMIN', 'RESTAURANT_OWNER')
 
   const { data: order, error, loading, reload } = useAsync(() => ordersApi.byId(id), [id])
-  const { data: delivery } = useAsync(
+  const { data: delivery, reload: reloadDelivery } = useAsync(
     () => (order ? deliveriesApi.byOrderReference(order.orderReference).catch(() => null) : Promise.resolve(null)),
     [order?.orderReference],
   )
+  const { data: riderList } = useAsync(
+    () => (canAssignDelivery ? usersApi.list('RIDER') : Promise.resolve([])),
+    [canAssignDelivery],
+  )
+  const activeRiders = (riderList ?? []).filter((rider) => rider.active)
 
+  const [selectedRiderId, setSelectedRiderId] = useState('')
   const [actionError, setActionError] = useState(null)
   const [busy, setBusy] = useState(false)
 
@@ -62,6 +70,22 @@ export default function OrderDetailPage() {
 
   const canCancel = order.allowedNextStatuses?.includes('CANCELLED')
   const currentStep = ORDER_STEPS.indexOf(order.status)
+
+  const assignRider = async () => {
+    if (!delivery) return
+    const riderId = Number(selectedRiderId || delivery.riderId || activeRiders[0]?.id)
+    if (!riderId) return
+    setBusy(true)
+    setActionError(null)
+    try {
+      await deliveriesApi.assign(delivery.id, riderId)
+      await reloadDelivery()
+    } catch (caught) {
+      setActionError(caught)
+    } finally {
+      setBusy(false)
+    }
+  }
 
   return (
     <>
@@ -193,6 +217,27 @@ export default function OrderDetailPage() {
                 </>
               ) : null}
             </dl>
+            {canAssignDelivery &&
+            delivery &&
+            ['PENDING_ASSIGNMENT', 'ASSIGNED'].includes(delivery.status) &&
+            activeRiders.length > 0 ? (
+              <div className="assign-inline" style={{ marginTop: 12 }}>
+                <select
+                  aria-label="Assign delivery rider"
+                  value={selectedRiderId || delivery.riderId || activeRiders[0].id}
+                  onChange={(e) => setSelectedRiderId(e.target.value)}
+                >
+                  {activeRiders.map((rider) => (
+                    <option key={rider.id} value={rider.id}>
+                      {rider.fullName}
+                    </option>
+                  ))}
+                </select>
+                <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={assignRider}>
+                  {delivery.riderId ? 'Reassign rider' : 'Assign rider'}
+                </button>
+              </div>
+            ) : null}
             <p className="faint" style={{ margin: '10px 0 0' }}>
               From delivery-service &middot; <code>GET /api/deliveries/order/{order.orderReference}</code>
             </p>

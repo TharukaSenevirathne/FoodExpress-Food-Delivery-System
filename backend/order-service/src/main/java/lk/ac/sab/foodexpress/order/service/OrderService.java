@@ -98,7 +98,7 @@ public class OrderService {
      */
     @Transactional
     public OrderResponse placeOrder(PlaceOrderRequest request, CallerContext caller) {
-        caller.requireRole(UserRole.CUSTOMER, UserRole.ADMIN);
+        caller.requireRole(UserRole.CUSTOMER);
         validateCardDetails(request);
 
         // --- step 1: ask restaurant-service what this basket really costs -----
